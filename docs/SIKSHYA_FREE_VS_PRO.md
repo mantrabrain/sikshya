@@ -31,6 +31,9 @@ This document is the product-level narrative of what ships in **Sikshya** (WordP
 ### Enrollment & access
 - Manual enrollment; self-enroll on free courses.
 - **Selling is free.** Native checkout with **Stripe and PayPal** (`checkout_native`), basic **coupons** (`coupons_basic`), and orders/invoicing for those payments. This was once planned as a Pro feature and this document said so for several releases; it has shipped in free since 1.0.x. Pro adds subscriptions, membership levels, advanced coupon rules, bundles and dynamic checkout fields — not the ability to take money.
+- **Which gateways are free, precisely.** Three: **Offline/manual**, **PayPal** and **Stripe**. Every other gateway — Razorpay, Mollie, Paystack, Square, Authorize.Net and automated bank transfer — needs Pro.
+
+  Worth stating this plainly, because the ambiguity has cost real time. The authority is `CheckoutService`: a gateway whose `is…Enabled()` checks `TierCapabilities::isActive()` is paid, and one that does not is free. Stripe's gate was deliberately removed — its docblock records why — but `PaymentGatewayRegistry` went on reporting `tier => 'pro'` for it, and that tier is what paints the "locked" badge in the admin payment settings and at checkout. So the plugin shipped Stripe, the server honoured it, and the screen told free sites they had to pay for it. Fixed, with `GatewayTierConsistencyTest` now failing if the two halves ever disagree again.
 - **Selling through WooCommerce is also free** (see [WOOCOMMERCE.md](WOOCOMMERCE.md)).
 
 ### Assignments (basic)

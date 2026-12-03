@@ -7,7 +7,20 @@ use Sikshya\Licensing\TierCapabilities;
 /**
  * Payment gateway registry (extensible via filters).
  *
- * Core provides Offline + PayPal as free gateways. Other gateways are considered Pro by default.
+ * Core provides Offline, PayPal and Stripe as free gateways. Every other
+ * gateway needs Sikshya Pro.
+ *
+ * Stripe was moved into the free core deliberately — see
+ * {@see \Sikshya\Commerce\CheckoutService::isStripeEnabled()}, which has no
+ * licence check, unlike the Mollie, Razorpay, Paystack and bank-transfer
+ * methods beside it. This registry was not updated at the same time and went
+ * on reporting `tier => 'pro'` for Stripe, which is not cosmetic: the tier is
+ * what {@see self::clientPayload()} turns into `locked` for the admin payment
+ * settings, and what CheckoutTemplateData turns into `locked` at checkout. A
+ * free site was therefore told it needed a paid plan to switch on a gateway
+ * the plugin already ships and the server already honours — the opposite of
+ * the decision that removed the gate, and on the screen where people decide
+ * whether they can get paid.
  *
  * @package Sikshya\Commerce
  */
@@ -74,7 +87,8 @@ final class PaymentGatewayRegistry
                 'id' => 'stripe',
                 'label' => __('Stripe', 'sikshya'),
                 'description' => __('Accept credit/debit cards via Stripe (API keys + webhook secret).', 'sikshya'),
-                'tier' => 'pro',
+                // Free: CheckoutService::isStripeEnabled() has no licence gate.
+                'tier' => 'free',
                 'enabled_setting_key' => 'enable_stripe_payment',
                 'setting_keys' => [
                     'stripe_publishable_key',

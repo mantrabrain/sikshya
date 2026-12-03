@@ -3,7 +3,7 @@
         'name' => 'sikshya/lms',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => 'ee5a02bfdc71667cafc180afac20298aec3b0b17',
+        'reference' => '456beb39c6fbf74a5f6f93fc468d078d4eaef4ae',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -31,7 +31,7 @@
         'sikshya/lms' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => 'ee5a02bfdc71667cafc180afac20298aec3b0b17',
+            'reference' => '456beb39c6fbf74a5f6f93fc468d078d4eaef4ae',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
