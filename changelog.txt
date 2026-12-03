@@ -2,6 +2,13 @@ Sikshya LMS - full changelog
 (readme.txt carries only the two most recent releases; WordPress.org truncates
 a changelog longer than 5,000 words.)
 
+= 1.0.23 - 2026-12-03 =
+**If you sell courses and are not on a paid plan, this one matters: Stripe was already yours and the plugin was telling you otherwise.**
+* **Stripe card payments work on the free plugin, and the settings screen now says so.** Stripe has been part of the free plugin for some time — the code that creates the checkout session, verifies the webhook and handles the refund all ship in it, and the server has been accepting Stripe payments all along. But an internal list of gateways still had Stripe marked as a paid feature, and that list is what draws the padlock. So Sikshya → Settings → Payments showed Stripe as "Requires the commercial add-on and plan", and the checkout page showed it locked, to sites that already had it. Anyone who read that screen and concluded they had to pay before they could take a card payment was reading something that was not true.
+* Nothing about how Stripe works has changed, and no setting moves. If you had already switched it on, it keeps working exactly as before; if you had given up on it because the screen said you needed to upgrade, switch it on and add your keys.
+* **To be exact about where the line is now:** the free plugin includes Stripe, PayPal and offline/manual payment. Razorpay, Mollie, Paystack, Square, Authorize.Net and automated bank transfer are in Sikshya Pro, as are recurring subscriptions — which run on the same Stripe keys the free plugin already uses.
+* The two internal lists that disagreed are now checked against each other by a test, so neither can quietly drift from what the checkout code actually does.
+
 = 1.0.22 - 2026-11-26 =
 **Fixes how the new catalog blocks look on a classic theme. If you added a Course Grid in 1.0.21, update.**
 * **The "Start free" / "View course" button was not a button.** On a classic theme it rendered as plain underlined text with no padding and no background. A rule meant to step aside on block themes — so the theme's own button styling could take over — was keyed on a body class that WordPress also adds to classic themes, so the plugin's button styling was removed and nothing replaced it. The call to action is now always a real button, coloured from your theme's palette, and still defers to a block theme's own button design.

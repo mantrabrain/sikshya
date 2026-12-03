@@ -5,7 +5,7 @@ Tags: lms, online courses, elearning, learning management system, course builder
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.22
+Stable tag: 1.0.23
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -426,6 +426,13 @@ changelog longer than 5,000 words. Every earlier entry is kept in full in `chang
 shipped alongside this file, and in the release history at
 https://github.com/mantrabrain/sikshya/releases
 
+= 1.0.23 - 2026-12-03 =
+**If you sell courses and are not on a paid plan, this one matters: Stripe was already yours and the plugin was telling you otherwise.**
+* **Stripe card payments work on the free plugin, and the settings screen now says so.** Stripe has been part of the free plugin for some time — the code that creates the checkout session, verifies the webhook and handles the refund all ship in it, and the server has been accepting Stripe payments all along. But an internal list of gateways still had Stripe marked as a paid feature, and that list is what draws the padlock. So Sikshya → Settings → Payments showed Stripe as "Requires the commercial add-on and plan", and the checkout page showed it locked, to sites that already had it. Anyone who read that screen and concluded they had to pay before they could take a card payment was reading something that was not true.
+* Nothing about how Stripe works has changed, and no setting moves. If you had already switched it on, it keeps working exactly as before; if you had given up on it because the screen said you needed to upgrade, switch it on and add your keys.
+* **To be exact about where the line is now:** the free plugin includes Stripe, PayPal and offline/manual payment. Razorpay, Mollie, Paystack, Square, Authorize.Net and automated bank transfer are in Sikshya Pro, as are recurring subscriptions — which run on the same Stripe keys the free plugin already uses.
+* The two internal lists that disagreed are now checked against each other by a test, so neither can quietly drift from what the checkout code actually does.
+
 = 1.0.22 - 2026-11-26 =
 **Fixes how the new catalog blocks look on a classic theme. If you added a Course Grid in 1.0.21, update.**
 * **The "Start free" / "View course" button was not a button.** On a classic theme it rendered as plain underlined text with no padding and no background. A rule meant to step aside on block themes — so the theme's own button styling could take over — was keyed on a body class that WordPress also adds to classic themes, so the plugin's button styling was removed and nothing replaced it. The call to action is now always a real button, coloured from your theme's palette, and still defers to a block theme's own button design.
@@ -434,17 +441,10 @@ https://github.com/mantrabrain/sikshya/releases
 * Category tiles in a row are the same height again, regardless of how long the category names are.
 * These were all found by looking at the blocks in a browser. There are now automated browser tests that read the rendered page the way a visitor's browser does and fail if the button loses its styling, the stylesheet does not load, the columns get too narrow, or the page scrolls sideways on a phone — none of which the existing tests could see.
 
-= 1.0.21 - 2026-11-26 =
-* **Three new blocks for building a course catalog: Course Grid, Course Categories and Course Search.** Drop them on any page — a home-page row of featured courses, a catalog page you lay out yourself, a "continue learning" strip for signed-in students. Course Grid filters by category, tag, instructor, price, or a hand-picked list of courses, and it can show only the courses a visitor is enrolled in, or hide those. You choose the columns separately for desktop, tablet and phone, and which parts of the card appear.
-* **The new blocks take their look from your theme, not from Sikshya.** Colours, fonts, spacing and corner radius are read from the theme first, and the buttons use the same class your theme styles its own buttons with — so on a block theme the cards arrive already matching the rest of the site, with no CSS to write. Colour, spacing, typography and border controls in the block sidebar work as they do on a core block, which they did not on the older Sikshya Courses block.
-* **Any Sikshya template can now be replaced from your theme.** Copy a file into a `sikshya/` folder in your theme — `yourtheme/sikshya/single-course.php`, `yourtheme/sikshya/partials/course-card.php` — and Sikshya loads yours instead. Child theme beats parent, parent beats the plugin, and a theme with no overrides behaves exactly as before. This covers every front-end page: archive, single course, lesson, quiz, cart, checkout, account, and each partial they are built from. See `docs/THEME-COMPATIBILITY.md`.
-* **Sikshya's pages now match your theme's content width** without being asked, read from `theme.json` or from the theme's declared content width. A theme can also opt into lending Sikshya its colour palette and fonts with `add_theme_support( 'sikshya', [ 'palette' => true ] )`; nothing is inherited unless the theme asks for it, so no existing site changes appearance on update.
-* **Course listings no longer slow down as you add courses.** Every card asks for its course's lesson and quiz counts, and that answer is cached — but the cache lived in a place WordPress has to fetch one row at a time, so a twelve-card page spent twelve database queries just collecting answers it already had. They are fetched in one read now: a twelve-card listing costs the same number of queries as a three-card one (measured: 19 down to 10, and flat from there). This applies to the course archive and the `[sikshya_courses]` shortcode as well as the new block.
-* **Sikshya → Addons no longer tells you to buy a plan you already own.** If the Sikshya Pro plugin is not installed, Sikshya cannot read your licence at all — that check lives inside Pro. The page was treating "no licence found" as "no licence bought", so every locked add-on was labelled "Requires Growth" and offered an upgrade button, to customers who were already paying for Growth and only needed to install the plugin. It now says what is actually missing, and distinguishes three separate cases: the Pro plugin is not installed, the plugin is installed but no licence is active, or the licence is active on a lower plan. Reported by a customer who had bought a plan and could not tell why nothing unlocked.
-* **The admin dashboard and reports no longer slow down as you gain users.** Counting how many students and instructors you have means reading every user's stored roles, which no database index can speed up — and Sikshya asked for it three times on a single admin page load, including once in the reports screen where the answer was then thrown away unused. The count is now worked out once and remembered until somebody registers, is deleted, or has their role changed, and the reports screen does not ask for it at all when the enrolment records already answer the question.
-* The original Sikshya Courses block is untouched and still works; pages using it render exactly as before.
-
 == Upgrade Notice ==
+
+= 1.0.23 =
+Fixes a mislabel that told free sites they needed a paid plan to use Stripe. Stripe card payments have been in the free plugin all along; only the padlock on the settings screen was wrong. Update if you sell courses and are not on a paid plan.
 
 = 1.0.22 =
 Fixes the Course Grid block's appearance on classic themes: the call-to-action button had lost its styling, list rows were cramped, and a three-column grid could be squeezed into unreadable widths inside a narrow theme container. Update if you added a catalog block in 1.0.21.
