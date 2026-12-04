@@ -95,7 +95,8 @@ final class AccountPageService
 
     private static function handleProfilePost(): void
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        // No REQUEST_METHOD under WP-CLI or cron; see SetupWizardController.
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             return;
         }
 

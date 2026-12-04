@@ -2,6 +2,11 @@ Sikshya LMS - full changelog
 (readme.txt carries only the two most recent releases; WordPress.org truncates
 a changelog longer than 5,000 words.)
 
+= 1.0.24 - unreleased =
+**Two PHP warnings that only ever appeared on the command line.**
+* The account page and the setup wizard each read the request method without first checking it was there. On a normal page view it always is; under WP-CLI or a cron run there is none, so every such run logged a PHP warning. Nothing misbehaved, but the noise filled error logs and made real problems harder to notice. Both now check first, the same way the rest of the plugin already did.
+* Nothing changes on a normal page request, and there is nothing to configure.
+
 = 1.0.23 - 2026-12-03 =
 **If you sell courses and are not on a paid plan, this one matters: Stripe was already yours and the plugin was telling you otherwise.**
 * **Stripe card payments work on the free plugin, and the settings screen now says so.** Stripe has been part of the free plugin for some time — the code that creates the checkout session, verifies the webhook and handles the refund all ship in it, and the server has been accepting Stripe payments all along. But an internal list of gateways still had Stripe marked as a paid feature, and that list is what draws the padlock. So Sikshya → Settings → Payments showed Stripe as "Requires the commercial add-on and plan", and the checkout page showed it locked, to sites that already had it. Anyone who read that screen and concluded they had to pay before they could take a card payment was reading something that was not true.

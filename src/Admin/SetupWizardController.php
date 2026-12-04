@@ -477,7 +477,7 @@ final class SetupWizardController
         $initial_step = $step_key === 'done' ? 1 : (int) $step_key;
         $initial_step = max(1, min(5, $initial_step));
 
-        if ($errors !== [] && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['return_step'])) {
+        if ($errors !== [] && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['return_step'])) {
             $initial_step = max(1, min(5, (int) wp_unslash((string) $_POST['return_step'])));
         }
 

@@ -426,6 +426,11 @@ changelog longer than 5,000 words. Every earlier entry is kept in full in `chang
 shipped alongside this file, and in the release history at
 https://github.com/mantrabrain/sikshya/releases
 
+= 1.0.24 - unreleased =
+**Two PHP warnings that only ever appeared on the command line.**
+* The account page and the setup wizard each read the request method without first checking it was there. On a normal page view it always is; under WP-CLI or a cron run there is none, so every such run logged a PHP warning. Nothing misbehaved, but the noise filled error logs and made real problems harder to notice. Both now check first, the same way the rest of the plugin already did.
+* Nothing changes on a normal page request, and there is nothing to configure.
+
 = 1.0.23 - 2026-12-03 =
 **If you sell courses and are not on a paid plan, this one matters: Stripe was already yours and the plugin was telling you otherwise.**
 * **Stripe card payments work on the free plugin, and the settings screen now says so.** Stripe has been part of the free plugin for some time — the code that creates the checkout session, verifies the webhook and handles the refund all ship in it, and the server has been accepting Stripe payments all along. But an internal list of gateways still had Stripe marked as a paid feature, and that list is what draws the padlock. So Sikshya → Settings → Payments showed Stripe as "Requires the commercial add-on and plan", and the checkout page showed it locked, to sites that already had it. Anyone who read that screen and concluded they had to pay before they could take a card payment was reading something that was not true.
@@ -433,15 +438,10 @@ https://github.com/mantrabrain/sikshya/releases
 * **To be exact about where the line is now:** the free plugin includes Stripe, PayPal and offline/manual payment. Razorpay, Mollie, Paystack, Square, Authorize.Net and automated bank transfer are in Sikshya Pro, as are recurring subscriptions — which run on the same Stripe keys the free plugin already uses.
 * The two internal lists that disagreed are now checked against each other by a test, so neither can quietly drift from what the checkout code actually does.
 
-= 1.0.22 - 2026-11-26 =
-**Fixes how the new catalog blocks look on a classic theme. If you added a Course Grid in 1.0.21, update.**
-* **The "Start free" / "View course" button was not a button.** On a classic theme it rendered as plain underlined text with no padding and no background. A rule meant to step aside on block themes — so the theme's own button styling could take over — was keyed on a body class that WordPress also adds to classic themes, so the plugin's button styling was removed and nothing replaced it. The call to action is now always a real button, coloured from your theme's palette, and still defers to a block theme's own button design.
-* **List layout rows are readable again.** The image, the text and the price were each taking a third of the row, so inside a theme with a narrow content column the description was squeezed into a sliver and the button wrapped onto two lines. The image now sits beside the text, with the price and button beneath it.
-* **The grid now measures the space it was given, not the width of the browser window.** Asking for three columns inside a theme whose page template is a narrow column produced three unreadable 197px cards on a full-size screen. The grid now drops to fewer columns when the area it sits in is narrow, so your column choice applies where there is room for it and never squashes the cards where there is not.
-* Category tiles in a row are the same height again, regardless of how long the category names are.
-* These were all found by looking at the blocks in a browser. There are now automated browser tests that read the rendered page the way a visitor's browser does and fail if the button loses its styling, the stylesheet does not load, the columns get too narrow, or the page scrolls sideways on a phone — none of which the existing tests could see.
-
 == Upgrade Notice ==
+
+= 1.0.24 =
+Housekeeping only: silences two PHP warnings that appeared when the plugin ran under WP-CLI or cron. No behaviour changes on a normal page request, so there is no hurry unless your error log is noisy.
 
 = 1.0.23 =
 Fixes a mislabel that told free sites they needed a paid plan to use Stripe. Stripe card payments have been in the free plugin all along; only the padlock on the settings screen was wrong. Update if you sell courses and are not on a paid plan.
