@@ -4,6 +4,7 @@ namespace Sikshya\Shortcodes;
 
 use Sikshya\Frontend\Site\CartStorage;
 use Sikshya\Services\PermalinkService;
+use Sikshya\Services\RegistrationPolicy;
 use WP_Error;
 use WP_User;
 
@@ -188,6 +189,11 @@ final class AuthShortcodes
     {
         if (is_user_logged_in()) {
             return '<div class="sikshya-card"><p>' . esc_html__('You are already signed in.', 'sikshya') . '</p></div>';
+        }
+
+        // Do not offer a form whose submission would be refused.
+        if (!RegistrationPolicy::isOpen()) {
+            return '<div class="sikshya-card"><p>' . esc_html(RegistrationPolicy::closedMessage()) . '</p></div>';
         }
 
         self::enqueuePublicScript();
@@ -432,6 +438,13 @@ final class AuthShortcodes
         string $type
     ) {
         $type = $type === 'instructor' ? 'instructor' : 'student';
+
+        // Both the admin-post handler and the AJAX handler create the account
+        // here, so this is the one place the registration switch is enforced
+        // for the form.
+        if (!RegistrationPolicy::isOpen()) {
+            return new WP_Error('registration_closed', RegistrationPolicy::closedMessage());
+        }
 
         if ($email === '' || !is_email($email) || $password === '') {
             return new WP_Error('invalid_input', __('Valid email and password are required.', 'sikshya'));

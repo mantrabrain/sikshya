@@ -2,7 +2,14 @@ Sikshya LMS - full changelog
 (readme.txt carries only the two most recent releases; WordPress.org truncates
 a changelog longer than 5,000 words.)
 
-= 1.0.24 - unreleased =
+= 1.0.24 - 2026-12-22 =
+**Three security fixes. Please update.**
+* **Unpublished courses could be read by anyone.** The public course endpoint returned any course by its ID, including drafts, pending, private, scheduled and trashed ones, with their full description. It now answers only for published courses; anything else looks exactly like a course that does not exist. Administrators and the course's own instructor still see their unpublished courses. A password-protected course no longer returns its description there either.
+* **Sign-up ignored the WordPress "Anyone can register" setting.** With that setting off, accounts could still be created through Sikshya's sign-up form and its REST endpoint. All three sign-up paths now follow the setting, and the form is replaced by a short "registration is closed" message instead of failing on submit.
+* **Action needed if you rely on learner sign-up:** check Settings → General → Membership → "Anyone can register". If it is off, learners could sign up before this update and cannot after it. Sikshya shows an admin notice with a one-click "Enable registration" button when this is the case. Guest checkout, the WooCommerce bridge and accounts created by staff are not affected. Developers who want Sikshya sign-up open while the WordPress switch stays off can return true from the new `sikshya_registration_open` filter.
+* **A quiz could be passed by answering one question.** The quiz was graded only on the questions the browser said it had been shown, so a crafted submission naming a single question scored 100%. The server now decides which questions count: the whole quiz, or for a question-bank quiz in Sikshya Pro the exact set that was drawn for that learner. Nothing changes for learners taking a quiz normally. If a quiz is open in two tabs, or is edited while someone is taking it, the older tab is asked to reload rather than being graded on questions it never showed. No Sikshya Pro update is needed for this.
+* Thanks to the researchers who reported these privately.
+
 **Two PHP warnings that only ever appeared on the command line.**
 * The account page and the setup wizard each read the request method without first checking it was there. On a normal page view it always is; under WP-CLI or a cron run there is none, so every such run logged a PHP warning. Nothing misbehaved, but the noise filled error logs and made real problems harder to notice. Both now check first, the same way the rest of the plugin already did.
 * Nothing changes on a normal page request, and there is nothing to configure.

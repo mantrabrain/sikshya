@@ -11,6 +11,7 @@ namespace Sikshya\Api;
 use Sikshya\Core\Plugin;
 use Sikshya\Frontend\Site\CartStorage;
 use Sikshya\Security\RegistrationRateLimiter;
+use Sikshya\Services\RegistrationPolicy;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -345,6 +346,22 @@ class AuthRestRoutes
                     'message' => __('Too many registration attempts. Please try again later.', 'sikshya'),
                 ],
                 429
+            );
+        }
+
+        /*
+         * SECURITY: honour the site's registration switch. Staff are exempt
+         * for the same reason they are exempt from the limiter: they can
+         * already create users from the admin.
+         */
+        if (!$isStaff && !RegistrationPolicy::isOpen()) {
+            return new WP_REST_Response(
+                [
+                    'success' => false,
+                    'code' => 'registration_closed',
+                    'message' => RegistrationPolicy::closedMessage(),
+                ],
+                403
             );
         }
 

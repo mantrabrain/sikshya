@@ -3,6 +3,7 @@
 namespace Sikshya\Api;
 
 use Sikshya\Constants\PostTypes;
+use Sikshya\Services\InstructorPermissions;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -46,7 +47,7 @@ class CourseService
         if (is_wp_error($post_id)) {
             return new WP_REST_Response(['error' => $post_id->get_error_message()], 400);
         }
-        return $this->getCourse(new WP_REST_Request('GET', '', ['id' => $post_id]));
+        return $this->courseResponse((int) $post_id);
     }
 
     /**
@@ -54,11 +55,55 @@ class CourseService
      */
     public function getCourse(WP_REST_Request $request): WP_REST_Response
     {
-        $id = $request->get_param('id');
+        $id = (int) $request->get_param('id');
         $post = get_post($id);
         if (!$post || $post->post_type !== PostTypes::COURSE) {
             return new WP_REST_Response(['error' => __('Course not found', 'sikshya')], 404);
         }
+
+        /*
+         * SECURITY: this route is anonymous on purpose (public catalogue), and
+         * the list route beside it has always filtered to `publish`. This one
+         * did not: any id that resolved to a course came back, so a draft,
+         * pending, private, scheduled or trashed course could be read in full
+         * — title, body, author, dates — by walking ids. Reported against
+         * 1.0.23.
+         *
+         * Anything that is not published answers exactly like an id that does
+         * not exist, so the response cannot be used to tell "no such course"
+         * from "a course you may not see". People who can edit the course keep
+         * seeing it. That check goes through InstructorPermissions and not the
+         * `edit_post` meta cap, which is false for an instructor's own
+         * published course under this plugin's capability model.
+         */
+        $can_edit = InstructorPermissions::canEditObject(get_current_user_id(), $id);
+        if ($post->post_status !== 'publish' && !$can_edit) {
+            return new WP_REST_Response(['error' => __('Course not found', 'sikshya')], 404);
+        }
+
+        $data = $this->formatCourse($post);
+
+        // A password-protected course is published, but its body is not public.
+        if (!$can_edit && (string) $post->post_password !== '' && post_password_required($post)) {
+            $data['content'] = '';
+            $data['excerpt'] = '';
+        }
+
+        return new WP_REST_Response($data);
+    }
+
+    /**
+     * The course as the caller just wrote it. Create and update have already
+     * passed their own permission callback, so they do not go back through the
+     * anonymous visibility rules in {@see self::getCourse()}.
+     */
+    private function courseResponse(int $id): WP_REST_Response
+    {
+        $post = get_post($id);
+        if (!$post || $post->post_type !== PostTypes::COURSE) {
+            return new WP_REST_Response(['error' => __('Course not found', 'sikshya')], 404);
+        }
+
         return new WP_REST_Response($this->formatCourse($post));
     }
 
@@ -78,7 +123,7 @@ class CourseService
         if (is_wp_error($result)) {
             return new WP_REST_Response(['error' => $result->get_error_message()], 400);
         }
-        return $this->getCourse(new WP_REST_Request('GET', '', ['id' => $id]));
+        return $this->courseResponse((int) $id);
     }
 
     /**

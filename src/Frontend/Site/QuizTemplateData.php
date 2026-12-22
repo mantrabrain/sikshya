@@ -13,6 +13,7 @@ use Sikshya\Services\Frontend\LearnOutlineItemAccess;
 use Sikshya\Services\Frontend\LessonPageService;
 use Sikshya\Services\Frontend\QuizPageService;
 use Sikshya\Services\LessonCourseLink;
+use Sikshya\Services\QuizServedQuestions;
 use Sikshya\Services\QuestionMedia;
 use Sikshya\Services\Settings;
 
@@ -115,7 +116,7 @@ final class QuizTemplateData
         $questions = self::buildQuestionsForQuiz($quiz_id);
         $course_features = self::courseFeatures($course_id);
 
-        return apply_filters(
+        $vm = apply_filters(
             'sikshya_quiz_template_data',
             [
                 'post' => $post,
@@ -149,6 +150,24 @@ final class QuizTemplateData
             ],
             $post
         );
+
+        /*
+         * SECURITY: put the set of questions this learner is about to see on
+         * record, after every filter has had its say, so the submit route
+         * grades what was served rather than what the request claims was
+         * served. See {@see QuizServedQuestions}.
+         */
+        if ($uid > 0 && $enrolled && is_array($vm)) {
+            $rendered = [];
+            foreach ((isset($vm['questions']) && is_array($vm['questions'])) ? $vm['questions'] : [] as $row) {
+                if (is_array($row) && isset($row['id'])) {
+                    $rendered[] = (int) $row['id'];
+                }
+            }
+            QuizServedQuestions::remember($uid, $quiz_id, $rendered);
+        }
+
+        return $vm;
     }
 
     public static function forPost(\WP_Post $post): SingleQuizPageModel

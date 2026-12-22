@@ -116,12 +116,19 @@ final class SiteHealthNotices
         }
 
         // 3. Learners cannot create an account at all.
-        if (!get_option('users_can_register')) {
+        //
+        // The id changed in 1.0.24 on purpose. Before then Sikshya's own
+        // sign-up form ignored this switch, so the warning was untrue on
+        // exactly the sites that saw it, and an owner who watched sign-ups
+        // keep working had every reason to dismiss it. From 1.0.24 the switch
+        // is enforced; a new id shows the notice again to those owners, whose
+        // sign-ups stop with that update.
+        if (!\Sikshya\Services\RegistrationPolicy::isOpen()) {
             $out[] = [
-                'id' => 'registration_disabled',
+                'id' => 'registration_closed',
                 'severity' => 'warning',
                 'title' => __('Learners cannot sign up', 'sikshya'),
-                'body' => __('WordPress registration is turned off, so nobody can create a student account — enrolment, checkout and the learner dashboard are all unreachable for new visitors. Existing accounts are unaffected.', 'sikshya'),
+                'body' => __('WordPress registration is turned off, so nobody can create a student account — the sign-up form is hidden and new visitors cannot enrol. Sikshya follows this setting from version 1.0.24; earlier versions let learners sign up regardless. Existing accounts are unaffected.', 'sikshya'),
                 'settings_label' => __('Settings → General → Membership', 'sikshya'),
                 'settings_url' => admin_url('options-general.php#users_can_register'),
                 'action_label' => __('Enable registration', 'sikshya'),

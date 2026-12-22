@@ -8,6 +8,7 @@ use Sikshya\Constants\PostTypes;
 use Sikshya\Core\Plugin;
 use Sikshya\Database\Repositories\QuizAttemptRepository;
 use Sikshya\Services\LessonCourseLink;
+use Sikshya\Services\QuizServedQuestions;
 use Sikshya\Services\Settings;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -237,14 +238,13 @@ final class QuizRoutes extends AbstractLearnerRestController
             return $this->error('attempts_exhausted', __('No quiz attempts remaining.', 'sikshya'), 400);
         }
 
-        $meta_ids = get_post_meta($quiz_id, '_sikshya_quiz_questions', true);
-        if (!is_array($meta_ids)) {
-            $meta_ids = [];
-        }
-        $meta_ids = array_map('intval', $meta_ids);
-
-        $raw_client = isset($params['question_ids']) && is_array($params['question_ids']) ? $params['question_ids'] : [];
-        $question_ids = $this->resolveGradingQuestionIds($quiz_id, $meta_ids, $raw_client);
+        /*
+         * SECURITY: the set to grade is decided on the server. `question_ids`
+         * from the request used to *be* that set, so a request naming one
+         * question and answering it scored 100%. It is now only checked for
+         * agreement with what the server served. See QuizServedQuestions.
+         */
+        $question_ids = QuizServedQuestions::resolve($quiz_id, $uid, $params['question_ids'] ?? []);
         if ($question_ids === null) {
             return $this->error(
                 'invalid_questions',
@@ -603,64 +603,6 @@ final class QuizRoutes extends AbstractLearnerRestController
             ],
             200
         );
-    }
-
-    /**
-     * Chooses which question posts to grade. The learn UI may show a Pro "question bank"
-     * draw; the client then sends the displayed ids in `question_ids` and Pro extends the
-     * allow-list. When no client list is sent, the quiz's saved `_sikshya_quiz_questions`
-     * list is used (backwards compatible).
-     *
-     * @param int[] $meta_ids   Question ids stored on the quiz.
-     * @param mixed $raw_client `question_ids` from the JSON body.
-     * @return int[]|null      Resolved ids, or null if the client list is not allowed.
-     */
-    private function resolveGradingQuestionIds(int $quiz_id, array $meta_ids, $raw_client): ?array
-    {
-        if (!is_array($raw_client)) {
-            $raw_client = [];
-        }
-        $client_ids = array_values(
-            array_unique(
-                array_filter(
-                    array_map('absint', $raw_client),
-                    static function (int $i): bool {
-                        return $i > 0;
-                    }
-                )
-            )
-        );
-
-        $require_client = (bool) apply_filters('sikshya_quiz_require_client_question_ids', false, $quiz_id);
-        if ($require_client && $client_ids === []) {
-            return null;
-        }
-
-        if ($client_ids === []) {
-            return array_values(
-                array_filter(
-                    array_map('absint', $meta_ids),
-                    static function (int $i): bool {
-                        return $i > 0;
-                    }
-                )
-            );
-        }
-
-        $allowed = apply_filters('sikshya_quiz_allowed_qids', $meta_ids, $quiz_id);
-        if (!is_array($allowed) || $allowed === []) {
-            $allowed = $meta_ids;
-        }
-        $allowed = array_map('absint', $allowed);
-        $allowed = array_values(array_unique(array_filter($allowed, static fn (int $i) => $i > 0)));
-
-        foreach ($client_ids as $q) {
-            if (!in_array($q, $allowed, true)) {
-                return null;
-            }
-        }
-
-        return $client_ids;
     }
 
     /**
