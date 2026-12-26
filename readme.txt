@@ -5,7 +5,7 @@ Tags: lms, online courses, elearning, learning management system, course builder
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.24
+Stable tag: 1.0.25
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -426,6 +426,13 @@ changelog longer than 5,000 words. Every earlier entry is kept in full in `chang
 shipped alongside this file, and in the release history at
 https://github.com/mantrabrain/sikshya/releases
 
+= 1.0.25 - 2026-12-26 =
+**Security fix for sites that take PayPal payments.**
+* **A PayPal payment for one order could be used to complete a different, more expensive one.** When a buyer returned from PayPal, the plugin confirmed that a payment had gone through but did not reliably check that it was the payment for that order or for that amount, so paying for a cheap course could unlock an expensive one. The payment must now belong to the order being confirmed and match its amount and currency exactly, and the money itself must have settled, not just the PayPal order around it.
+* The same "does this payment belong to this order" check is now required for Stripe and the other gateways too. They were not affected in the same way, but the check used to be skipped when a gateway returned no order reference.
+* The gateway used to confirm an order must be the one the order was started with.
+* Nothing changes for a normal purchase.
+
 = 1.0.24 - 2026-12-22 =
 **Three security fixes. Please update.**
 * **Unpublished courses could be read by anyone.** The public course endpoint returned any course by its ID, including drafts, pending, private, scheduled and trashed ones, with their full description. It now answers only for published courses; anything else looks exactly like a course that does not exist. Administrators and the course's own instructor still see their unpublished courses. A password-protected course no longer returns its description there either.
@@ -438,20 +445,14 @@ https://github.com/mantrabrain/sikshya/releases
 * The account page and the setup wizard each read the request method without first checking it was there. On a normal page view it always is; under WP-CLI or a cron run there is none, so every such run logged a PHP warning. Nothing misbehaved, but the noise filled error logs and made real problems harder to notice. Both now check first, the same way the rest of the plugin already did.
 * Nothing changes on a normal page request, and there is nothing to configure.
 
-= 1.0.23 - 2026-12-03 =
-**If you sell courses and are not on a paid plan, this one matters: Stripe was already yours and the plugin was telling you otherwise.**
-* **Stripe card payments work on the free plugin, and the settings screen now says so.** Stripe has been part of the free plugin for some time — the code that creates the checkout session, verifies the webhook and handles the refund all ship in it, and the server has been accepting Stripe payments all along. But an internal list of gateways still had Stripe marked as a paid feature, and that list is what draws the padlock. So Sikshya → Settings → Payments showed Stripe as "Requires the commercial add-on and plan", and the checkout page showed it locked, to sites that already had it. Anyone who read that screen and concluded they had to pay before they could take a card payment was reading something that was not true.
-* Nothing about how Stripe works has changed, and no setting moves. If you had already switched it on, it keeps working exactly as before; if you had given up on it because the screen said you needed to upgrade, switch it on and add your keys.
-* **To be exact about where the line is now:** the free plugin includes Stripe, PayPal and offline/manual payment. Razorpay, Mollie, Paystack, Square, Authorize.Net and automated bank transfer are in Sikshya Pro, as are recurring subscriptions — which run on the same Stripe keys the free plugin already uses.
-* The two internal lists that disagreed are now checked against each other by a test, so neither can quietly drift from what the checkout code actually does.
-
 == Upgrade Notice ==
+
+= 1.0.25 =
+Security release for sites that take PayPal payments: a payment for one order could be used to complete a more expensive one. Update promptly.
 
 = 1.0.24 =
 Security release: fixes unpublished courses being readable by anyone, sign-up ignoring "Anyone can register", and a quiz-grading bypass. Update promptly. If learners sign up on your site, make sure Settings → General → "Anyone can register" is on — Sikshya now follows it.
 
-= 1.0.23 =
-Fixes a mislabel that told free sites they needed a paid plan to use Stripe. Stripe card payments have been in the free plugin all along; only the padlock on the settings screen was wrong. Update if you sell courses and are not on a paid plan.
 
 = 1.0.22 =
 Fixes the Course Grid block's appearance on classic themes: the call-to-action button had lost its styling, list rows were cramped, and a three-column grid could be squeezed into unreadable widths inside a narrow theme container. Update if you added a catalog block in 1.0.21.

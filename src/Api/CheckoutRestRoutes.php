@@ -301,6 +301,31 @@ class CheckoutRestRoutes
      *
      * @return bool|\WP_Error
      */
+    /**
+     * Whether a payment the gateway has just vouched for is the payment for
+     * this order.
+     *
+     * Two things tie them together, and either is enough: the order id that
+     * checkout stamps on every payment it creates (metadata, custom id or
+     * reference, depending on the gateway), or the gateway's own id for the
+     * payment being the one recorded against the order when it was created.
+     * Both are written by the server. A payment carrying neither was not
+     * created for this order, however genuine it is.
+     *
+     * The comparison used to run only when the gateway returned a reference
+     * and it was different, so a payment with no reference at all passed.
+     */
+    private static function paymentBelongsToOrder(object $order, string $supplied_id, string $reference): bool
+    {
+        if ($reference !== '') {
+            return hash_equals((string) (int) $order->id, $reference);
+        }
+
+        $recorded = isset($order->gateway_intent_id) ? (string) $order->gateway_intent_id : '';
+
+        return $supplied_id !== '' && $recorded !== '' && hash_equals($recorded, $supplied_id);
+    }
+
     public function requireCheckoutConfirmAuth(WP_REST_Request $request)
     {
         $loggedIn = is_user_logged_in() && get_current_user_id() > 0;
@@ -678,6 +703,19 @@ class CheckoutRestRoutes
             && (string) $metaDecoded['checkout_mode'] === 'subscription'
             && isset($metaDecoded['subscription_plan_id'])
             && (int) $metaDecoded['subscription_plan_id'] > 0;
+        /*
+         * SECURITY: the gateway is the one the order was started with, not
+         * whichever one the request names. Without this a request could pick
+         * the verification branch it preferred for somebody else's order type.
+         */
+        $order_gateway = isset($order->gateway) ? (string) $order->gateway : '';
+        if (!$is_sub_checkout && $order_gateway !== '' && $order_gateway !== $gateway) {
+            return new WP_REST_Response(
+                ['ok' => false, 'code' => 'bad_gateway', 'message' => __('Unsupported gateway.', 'sikshya')],
+                400
+            );
+        }
+
         if ($is_sub_checkout) {
             $handled = apply_filters('sikshya_checkout_confirm_subscription_gateway', false, $gateway, $order, $params);
             if ($handled instanceof \WP_REST_Response) {
@@ -710,7 +748,7 @@ class CheckoutRestRoutes
                 }
                 $md = is_array($intent) && isset($intent['metadata']) && is_array($intent['metadata']) ? $intent['metadata'] : [];
                 $refOrder = isset($md['order_id']) ? (int) $md['order_id'] : 0;
-                if ($refOrder > 0 && $refOrder !== (int) $order->id) {
+                if (!self::paymentBelongsToOrder($order, $pi, $refOrder > 0 ? (string) $refOrder : '')) {
                     return new WP_REST_Response(
                         ['ok' => false, 'code' => 'intent_mismatch', 'message' => __('Stripe intent does not match this order.', 'sikshya')],
                         400
@@ -749,7 +787,7 @@ class CheckoutRestRoutes
                 if ($refOrder <= 0 && is_array($sess) && isset($sess['client_reference_id'])) {
                     $refOrder = (int) $sess['client_reference_id'];
                 }
-                if ($refOrder > 0 && $refOrder !== (int) $order->id) {
+                if (!self::paymentBelongsToOrder($order, $checkout_session_id, $refOrder > 0 ? (string) $refOrder : '')) {
                     return new WP_REST_Response(
                         ['ok' => false, 'code' => 'session_mismatch', 'message' => __('Stripe session does not match this order.', 'sikshya')],
                         400
@@ -828,24 +866,59 @@ class CheckoutRestRoutes
                     400
                 );
             }
-            // Bind capture → order: check purchase_units money and optional custom_id.
-            $pu0 = is_array($cap) && isset($cap['purchase_units'][0]) && is_array($cap['purchase_units'][0]) ? $cap['purchase_units'][0] : null;
-            $custom_id = is_array($pu0) && isset($pu0['custom_id']) ? (string) $pu0['custom_id'] : '';
-            if ($custom_id !== '' && $custom_id !== (string) $order->id) {
+            /*
+             * SECURITY: a completed capture proves that *a* payment to this
+             * PayPal account went through. It has to be the payment for *this*
+             * order, for this order's amount.
+             *
+             * The checks that were here read `purchase_units[0].custom_id` and
+             * `purchase_units[0].amount`, and skipped themselves when either
+             * was absent. PayPal's capture response carries neither there:
+             * both sit one level down, on the capture itself. So nothing was
+             * compared, and the PayPal order paid for a cheap course could be
+             * used to confirm an expensive one. Every check below is now
+             * required, and reads the response where PayPal puts the value.
+             */
+            $pu0 = is_array($cap) && isset($cap['purchase_units'][0]) && is_array($cap['purchase_units'][0]) ? $cap['purchase_units'][0] : [];
+            $capture0 = isset($pu0['payments']['captures'][0]) && is_array($pu0['payments']['captures'][0])
+                ? $pu0['payments']['captures'][0]
+                : [];
+
+            // The money itself, not just the PayPal order wrapper, must have
+            // settled. A capture can sit PENDING (review, eCheck) or be DECLINED
+            // while the order around it reads COMPLETED.
+            if ($capture0 !== [] && (string) ($capture0['status'] ?? '') !== 'COMPLETED') {
+                return new WP_REST_Response(
+                    ['ok' => false, 'code' => 'payment_pending', 'message' => __('PayPal has not completed this payment yet.', 'sikshya')],
+                    400
+                );
+            }
+
+            $reference = '';
+            foreach ([$pu0['custom_id'] ?? null, $capture0['custom_id'] ?? null, $pu0['reference_id'] ?? null] as $candidate) {
+                if (is_scalar($candidate) && (string) $candidate !== '') {
+                    $reference = (string) $candidate;
+                    break;
+                }
+            }
+            if (!self::paymentBelongsToOrder($order, $paypal_order, $reference)) {
                 return new WP_REST_Response(
                     ['ok' => false, 'code' => 'paypal_order_mismatch', 'message' => __('PayPal order does not match this order.', 'sikshya')],
                     400
                 );
             }
-            $amt = is_array($pu0) && isset($pu0['amount']['value']) ? (float) $pu0['amount']['value'] : null;
-            $cur = is_array($pu0) && isset($pu0['amount']['currency_code']) ? (string) $pu0['amount']['currency_code'] : '';
-            if (is_string($cur) && $cur !== '' && strtoupper($cur) !== strtoupper((string) $order->currency)) {
+
+            $money = isset($pu0['amount']) && is_array($pu0['amount'])
+                ? $pu0['amount']
+                : (isset($capture0['amount']) && is_array($capture0['amount']) ? $capture0['amount'] : []);
+            $cur = isset($money['currency_code']) ? strtoupper((string) $money['currency_code']) : '';
+            if ($cur === '' || $cur !== strtoupper((string) $order->currency)) {
                 return new WP_REST_Response(
                     ['ok' => false, 'code' => 'currency_mismatch', 'message' => __('Currency mismatch for this order.', 'sikshya')],
                     400
                 );
             }
-            if (is_float($amt) && $amt >= 0 && abs($amt - (float) $order->total) > 0.009) {
+            if (!isset($money['value']) || !is_numeric($money['value']) || abs((float) $money['value'] - (float) $order->total) > 0.009) {
                 return new WP_REST_Response(
                     ['ok' => false, 'code' => 'amount_mismatch', 'message' => __('Payment amount does not match this order.', 'sikshya')],
                     400
@@ -871,7 +944,7 @@ class CheckoutRestRoutes
             }
             // Bind Mollie payment → order by metadata + money.
             $md_oid = is_array($m) && isset($m['metadata']['order_id']) ? (string) $m['metadata']['order_id'] : '';
-            if ($md_oid !== '' && $md_oid !== (string) $order->id) {
+            if (!self::paymentBelongsToOrder($order, $pid, $md_oid)) {
                 return new WP_REST_Response(
                     ['ok' => false, 'code' => 'mollie_order_mismatch', 'message' => __('Mollie payment does not match this order.', 'sikshya')],
                     400
@@ -910,7 +983,7 @@ class CheckoutRestRoutes
             }
             // Bind Paystack tx → order by metadata + money.
             $md_oid = is_array($data) && isset($data['metadata']['order_id']) ? (string) $data['metadata']['order_id'] : '';
-            if ($md_oid !== '' && $md_oid !== (string) $order->id) {
+            if (!self::paymentBelongsToOrder($order, $ref, $md_oid)) {
                 return new WP_REST_Response(
                     ['ok' => false, 'code' => 'paystack_order_mismatch', 'message' => __('Paystack payment does not match this order.', 'sikshya')],
                     400
@@ -953,7 +1026,7 @@ class CheckoutRestRoutes
             $refId = is_array($link) && isset($link['reference_id']) ? (string) $link['reference_id'] : '';
             $noteId = is_array($link) && isset($link['notes']['order_id']) ? (string) $link['notes']['order_id'] : '';
             $bound = $refId !== '' ? $refId : $noteId;
-            if ($bound !== '' && $bound !== (string) $order->id) {
+            if (!self::paymentBelongsToOrder($order, $lid, $bound)) {
                 return new WP_REST_Response(
                     ['ok' => false, 'code' => 'razorpay_order_mismatch', 'message' => __('Razorpay payment does not match this order.', 'sikshya')],
                     400

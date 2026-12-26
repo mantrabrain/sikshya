@@ -465,6 +465,25 @@ class WebhooksRestRoutes
             return new WP_REST_Response(['ok' => false, 'message' => 'IPN not verified'], 400);
         }
 
+        /*
+         * SECURITY: "VERIFIED" only means PayPal sent this message. It says
+         * nothing about who was paid. Anyone with a PayPal account can pay
+         * *themselves*, name this site as the notify_url and one of our order
+         * ids in `custom`, and PayPal will deliver — and verify — a perfectly
+         * genuine IPN for a payment the seller never received. Until 1.0.25
+         * that was enough to mark the order paid and enrol the buyer. Reported
+         * against 1.0.24.
+         *
+         * So the message must also be about a payment to this site's own
+         * PayPal account. A message for someone else's money is acknowledged
+         * (PayPal retries anything but a 200) and otherwise ignored.
+         */
+        if (!$this->ipnIsForThisMerchant($postData)) {
+            error_log('Sikshya: ignored a PayPal IPN that was not addressed to this site\'s PayPal account.');
+
+            return new WP_REST_Response(['ok' => true, 'ignored' => true], 200);
+        }
+
         $paymentStatus = (string) ($postData['payment_status'] ?? '');
 
         // Refund / reversal path. PayPal IPN signals these via
@@ -488,7 +507,7 @@ class WebhooksRestRoutes
             $gross_raw = isset($postData['mc_gross']) ? (float) $postData['mc_gross'] : 0.0;
             $refund_amount = abs($gross_raw);
             $order_row = (new OrderRepository())->findById($order_id_for_refund);
-            if (!$order_row) {
+            if (!$order_row || !self::isPayPalStandardOrder($order_row)) {
                 return new WP_REST_Response(['ok' => true], 200);
             }
             $is_full = $refund_amount > 0 && abs($refund_amount - (float) $order_row->total) < 0.01;
@@ -522,16 +541,32 @@ class WebhooksRestRoutes
 
         $orders = new OrderRepository();
         $row = $orders->findById($order_id);
-        if (!$row || (string) ($row->gateway ?? '') !== 'paypal') {
+        // Only an order that was sent to PayPal through the email-only flow can
+        // be completed by an IPN. An order created for the REST (Advanced) flow
+        // is completed by its own capture and signed webhook, never from here.
+        if (!$row || !self::isPayPalStandardOrder($row)) {
             return new WP_REST_Response(['ok' => true], 200);
         }
 
+        // Already settled one way or the other: nothing for a payment
+        // notification to do. In particular a refunded order is not re-opened.
+        // (`on-hold` is where checkout parks a Standard order while the buyer is
+        // at PayPal; `pending` is the state before that.)
+        if (!in_array((string) $row->status, ['pending', 'on-hold'], true)) {
+            return new WP_REST_Response(['ok' => true], 200);
+        }
+
+        // Currency and amount are required, not optional. A message without
+        // them used to skip the comparison altogether.
         $cur = strtoupper((string) ($postData['mc_currency'] ?? ''));
-        $amt = isset($postData['mc_gross']) ? (float) $postData['mc_gross'] : null;
-        if ($cur !== '' && strtoupper((string) $row->currency) !== $cur) {
+        if ($cur === '' || strtoupper((string) $row->currency) !== $cur) {
             return new WP_REST_Response(['ok' => false, 'message' => 'Currency mismatch'], 400);
         }
-        if (is_float($amt) && $amt >= 0 && abs($amt - (float) $row->total) > 0.009) {
+        if (!isset($postData['mc_gross']) || !is_numeric($postData['mc_gross'])) {
+            return new WP_REST_Response(['ok' => false, 'message' => 'Amount mismatch'], 400);
+        }
+        $amt = (float) $postData['mc_gross'];
+        if ($amt < 0 || abs($amt - (float) $row->total) > 0.009) {
             return new WP_REST_Response(['ok' => false, 'message' => 'Amount mismatch'], 400);
         }
 
@@ -543,6 +578,61 @@ class WebhooksRestRoutes
         }
 
         return new WP_REST_Response(['ok' => true], 200);
+    }
+
+    /**
+     * Whether a verified IPN describes a payment into this site's PayPal
+     * account.
+     *
+     * PayPal reports the recipient three ways: `receiver_email` is the
+     * account's primary address, `business` is the address (or merchant id) the
+     * payment was actually sent to — which differs when the seller configured a
+     * secondary address — and `receiver_id` is the account's merchant id. Any
+     * one of them equal to the configured value identifies the seller. None of
+     * them can name the seller on a payment that went to somebody else.
+     *
+     * Fails closed: with PayPal switched off or no address configured, no IPN
+     * is for us.
+     *
+     * @param array<string, mixed> $postData
+     */
+    private function ipnIsForThisMerchant(array $postData): bool
+    {
+        $settings = $this->plugin->getService('settings');
+        if (!is_object($settings) || !method_exists($settings, 'getSetting')) {
+            return false;
+        }
+
+        $enabled = $settings->getSetting('enable_paypal_payment', '0');
+        if (!in_array($enabled, [true, 1, '1', 'true', 'yes', 'on'], true)) {
+            return false;
+        }
+
+        $configured = strtolower(trim((string) $settings->getSetting('paypal_email', '')));
+        if ($configured === '') {
+            return false;
+        }
+
+        foreach (['receiver_email', 'business', 'receiver_id'] as $field) {
+            $value = isset($postData[$field]) && is_scalar($postData[$field])
+                ? strtolower(trim((string) $postData[$field]))
+                : '';
+            if ($value !== '' && hash_equals($configured, $value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * An order that went to PayPal through the email-only (Standard) flow,
+     * which stamps `paypal-std-{id}` on it when the buyer is redirected.
+     */
+    private static function isPayPalStandardOrder(object $order): bool
+    {
+        return (string) ($order->gateway ?? '') === 'paypal'
+            && (string) ($order->gateway_intent_id ?? '') === 'paypal-std-' . (int) $order->id;
     }
 
     /**

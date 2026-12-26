@@ -2,6 +2,13 @@ Sikshya LMS - full changelog
 (readme.txt carries only the two most recent releases; WordPress.org truncates
 a changelog longer than 5,000 words.)
 
+= 1.0.25 - 2026-12-26 =
+**Security fix for sites that take PayPal payments.**
+* **A PayPal payment for one order could be used to complete a different, more expensive one.** When a buyer returned from PayPal, the plugin confirmed that a payment had gone through but did not reliably check that it was the payment for that order or for that amount, so paying for a cheap course could unlock an expensive one. The payment must now belong to the order being confirmed and match its amount and currency exactly, and the money itself must have settled, not just the PayPal order around it.
+* The same "does this payment belong to this order" check is now required for Stripe and the other gateways too. They were not affected in the same way, but the check used to be skipped when a gateway returned no order reference.
+* The gateway used to confirm an order must be the one the order was started with.
+* Nothing changes for a normal purchase.
+
 = 1.0.24 - 2026-12-22 =
 **Three security fixes. Please update.**
 * **Unpublished courses could be read by anyone.** The public course endpoint returned any course by its ID, including drafts, pending, private, scheduled and trashed ones, with their full description. It now answers only for published courses; anything else looks exactly like a course that does not exist. Administrators and the course's own instructor still see their unpublished courses. A password-protected course no longer returns its description there either.
